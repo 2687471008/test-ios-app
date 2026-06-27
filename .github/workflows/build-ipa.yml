@@ -16,24 +16,6 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Create self-signed certificate
-        run: |
-          security create-keychain -p "" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "" build.keychain
-          security set-keychain-settings -lut 3600 build.keychain
-
-          # 生成自签名证书
-          openssl req -x509 -newkey rsa:2048 -keyout /tmp/key.pem \
-            -out /tmp/cert.pem -days 365 -nodes \
-            -subj "/CN=iPhone Developer/O=TestApp/C=CN"
-
-          # 导入证书到 keychain
-          security import /tmp/cert.pem -k build.keychain
-
-          # 设置 keychain 允许 codesign 访问
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" build.keychain
-
       - name: Build .app
         run: |
           xcodebuild -project TestApp.xcodeproj \
@@ -55,7 +37,7 @@ jobs:
 
           cp -R "$APP_PATH" /tmp/ipa/Payload/
 
-          # 自签
+          # 自签（- 表示 ad-hoc 签名）
           codesign --force --sign - /tmp/ipa/Payload/*.app
 
           cd /tmp/ipa
