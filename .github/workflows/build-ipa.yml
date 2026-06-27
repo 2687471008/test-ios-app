@@ -28,8 +28,10 @@ jobs:
             -out /tmp/cert.pem -days 365 -nodes \
             -subj "/CN=iPhone Developer/O=TestApp/C=CN"
 
+          # 导入证书到 keychain
           security import /tmp/cert.pem -k build.keychain
-          security add-certificates -k build.keychain /tmp/cert.pem
+
+          # 设置 keychain 允许 codesign 访问
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" build.keychain
 
       - name: Build .app
@@ -53,7 +55,7 @@ jobs:
 
           cp -R "$APP_PATH" /tmp/ipa/Payload/
 
-          # 签名（自签）
+          # 自签
           codesign --force --sign - /tmp/ipa/Payload/*.app
 
           cd /tmp/ipa
