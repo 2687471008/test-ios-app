@@ -1,0 +1,67 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Create self-signed certificate
+        run: |
+          security create-keychain -p "" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "" build.keychain
+          security set-keychain-settings -lut 3600 build.keychain
+
+          # 生成自签名证书
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/key.pem \
+            -out /tmp/cert.pem -days 365 -nodes \
+            -subj "/CN=iPhone Developer/O=TestApp/C=CN"
+
+          security import /tmp/cert.pem -k build.keychain
+          security add-certificates -k build.keychain /tmp/cert.pem
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "" build.keychain
+
+      - name: Build .app
+        run: |
+          xcodebuild -project TestApp.xcodeproj \
+            -scheme TestApp \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath /tmp/derived \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package .ipa
+        run: |
+          mkdir -p /tmp/ipa/Payload
+          APP_PATH=$(find /tmp/derived -name "*.app" -type d | head -1)
+          echo "App found at: $APP_PATH"
+          ls -la "$APP_PATH"
+
+          cp -R "$APP_PATH" /tmp/ipa/Payload/
+
+          # 签名（自签）
+          codesign --force --sign - /tmp/ipa/Payload/*.app
+
+          cd /tmp/ipa
+          zip -r TestApp.ipa Payload/
+          ls -lh TestApp.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestApp.ipa
+          path: /tmp/ipa/TestApp.ipa
